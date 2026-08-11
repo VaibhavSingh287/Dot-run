@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DOT://RUN</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #0a0a0a;
+            --dot-dim: #222222;
+            --dot-bright: #ffffff;
+            --cyan: #00f5ff;
+            --red: #ff2d55;
+            --yellow: #ffd60a;
+            --green: #30d158;
+            --grey: #444444;
+            --font-dot: 'Share Tech Mono', monospace;
+        }
+
+        body {
+            background-color: var(--bg);
+            background-image: radial-gradient(var(--dot-dim) 1px, transparent 1px);
+            background-size: 24px 24px;
+            color: var(--dot-bright);
+            font-family: var(--font-dot);
+            margin: 0;
+            overflow: hidden;
+            user-select: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            width: 100vw;
+        }
+
+        /* CRT Scanline Overlay */
+        .crt-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: linear-gradient(
+                rgba(18, 16, 16, 0) 50%,
+                rgba(0, 0, 0, 0.1) 50%
+            ),
+            linear-gradient(
+                90deg,
+                rgba(255, 0, 0, 0.02),
+                rgba(0, 255, 0, 0.01),
+                rgba(0, 0, 255, 0.02)
+            );
+            background-size: 100% 3px, 3px 100%;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        .crt-overlay::after {
+            content: " ";
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            right: 0;
+            background: rgba(18, 16, 16, 0.03);
+            opacity: 0;
+            z-index: 100;
+            pointer-events: none;
+            animation: flicker 0.15s infinite;
+        }
+
+        @keyframes flicker {
+            0% { opacity: 0.27; }
+            5% { opacity: 0.34; }
+            10% { opacity: 0.23; }
+            15% { opacity: 0.90; }
+            20% { opacity: 0.18; }
+            25% { opacity: 0.83; }
+            30% { opacity: 0.65; }
+            100% { opacity: 0.24; }
+        }
+
+        .dot-glow { text-shadow: 0 0 8px currentColor; }
+        .player-glow { text-shadow: 0 0 12px #fff; }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .animate-pulse-fast { animation: pulse 0.5s infinite; }
+
+        @keyframes wave {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.1); opacity: 0.8; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .wave-animation { animation: wave 0.6s ease-out; }
+
+        .game-container {
+            position: relative;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            max-width: 600px;
+        }
+
+        header {
+            width: 100%;
+            padding: 1rem 1.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            margin-bottom: 2rem;
+        }
+
+        .grid-wrapper {
+            position: relative;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            padding: 0.5rem;
+            background: rgba(255, 255, 255, 0.02);
+            display: grid;
+        }
+
+        .cell {
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            transition: all 0.1s;
+        }
+
+        .overlay-screen {
+            position: absolute;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            backdrop-blur: 4px;
+            z-index: 20;
+            text-align: center;
+        }
+
+        .sequence-popup {
+            background: #000;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 1.5rem;
+        }
+
+        footer {
+            width: 100%;
+            padding: 2rem 1.5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+
+        .controls-mobile {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 0.5rem;
+            width: 180px;
+            margin: 0 auto;
+        }
+
+        @media (min-width: 768px) {
+            .controls-mobile { display: none; }
+        }
+
+        .btn {
+            background: transparent;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #fff;
+            padding: 0.75rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+
+        .btn:active {
+            background: #fff;
+            color: #000;
+        }
+
+        .btn-large {
+            width: 64px;
+            height: 64px;
+            border-radius: 50%;
+        }
+
+        .hidden { display: none !important; }
+
+        .timer-dots {
+            display: flex;
+            gap: 4px;
+        }
+        .timer-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--dot-bright);
+        }
+        .timer-dot.dim {
+            background: var(--dot-dim);
+            opacity: 0.2;
+        }
+    </style>
+</head>
+<body>
+    <div class="crt-overlay"></div>
+
+    <div id="start-screen" class="overlay-screen">
+        <h1 style="font-size: 4rem; margin-bottom: 1rem; tracking-tighter;">DOT://RUN</h1>
+        <p id="welcome-back" style="font-size: 0.8rem; opacity: 0.5; margin-bottom: 2rem; letter-spacing: 0.3em;"></p>
+        <button onclick="startGame()" class="btn btn-large" style="margin-bottom: 1rem;">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+        </button>
+        <span style="font-size: 0.7rem; opacity: 0.5; letter-spacing: 0.3em;">PRESS START</span>
+    </div>
+
+    <div id="game-over-screen" class="overlay-screen hidden">
+        <h2 style="font-size: 3rem; color: var(--red); margin-bottom: 0.5rem;">GAME OVER</h2>
+        <p id="final-score" style="font-size: 1.5rem; opacity: 0.5; margin-bottom: 2rem;"></p>
+        <button onclick="startGame()" class="btn" style="padding: 1rem 2rem; display: flex; gap: 0.5rem; align-items: center;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            <span style="letter-spacing: 0.2em;">RETRY</span>
+        </button>
+    </div>
+
+    <div class="game-container">
+        <header>
+            <div style="display: flex; flex-direction: column;">
+                <span style="font-size: 0.7rem; opacity: 0.5; letter-spacing: 0.2em;">DOT://RUN</span>
+                <span id="level-display" style="font-size: 1.2rem;">LVL 01</span>
+            </div>
+            <div id="lives-display" style="font-size: 1.2rem; display: flex; gap: 0.5rem;">
+                <span>●</span><span>●</span><span>●</span>
+            </div>
+            <div style="display: flex; flex-direction: column; align-items: flex-end;">
+                <span id="hi-score-display" style="font-size: 0.7rem; opacity: 0.5; letter-spacing: 0.2em;">HI:00000</span>
+                <span id="score-display" style="font-size: 1.2rem;">00000</span>
+            </div>
+        </header>
+
+        <div id="grid-container" class="grid-wrapper">
+            <!-- Grid cells will be injected here -->
+            <div id="pause-overlay" class="overlay-screen hidden">
+                <h2 style="font-size: 1.5rem; letter-spacing: 0.5em; margin-bottom: 1rem;">// PAUSED</h2>
+                <span style="font-size: 0.7rem; opacity: 0.5; letter-spacing: 0.2em;">PRESS P TO RESUME</span>
+            </div>
+            <div id="sequence-overlay" class="overlay-screen hidden">
+                <div class="sequence-popup">
+                    <h2 style="font-size: 0.7rem; letter-spacing: 0.3em; opacity: 0.5; margin-bottom: 1rem; text-transform: uppercase;">Memorize Sequence</h2>
+                    <div id="sequence-flash-display" style="display: flex; gap: 1rem; font-size: 2rem; align-items: center;"></div>
+                </div>
+            </div>
+        </div>
+
+        <footer>
+            <div style="display: flex; justify-content: space-between; align-items: flex-end;">
+                <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+                    <span style="font-size: 0.6rem; opacity: 0.3; letter-spacing: 0.2em; text-transform: uppercase;">Sequence</span>
+                    <div id="sequence-footer-display" style="display: flex; gap: 0.5rem; font-size: 1.5rem;"></div>
+                </div>
+                <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 0.5rem;">
+                    <span style="font-size: 0.6rem; opacity: 0.3; letter-spacing: 0.2em; text-transform: uppercase;">Time</span>
+                    <div id="timer-display" class="timer-dots"></div>
+                </div>
+            </div>
+
+            <div class="controls-mobile">
+                <div></div>
+                <button class="btn" onclick="handleMove(0, -1)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m18 15-6-6-6 6"/></svg></button>
+                <div></div>
+                <button class="btn" onclick="handleMove(-1, 0)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg></button>
+                <button class="btn" onclick="togglePause()"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg></button>
+                <button class="btn" onclick="handleMove(1, 0)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg></button>
+                <div></div>
+                <button class="btn" onclick="handleMove(0, 1)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button>
+                <div></div>
+            </div>
+
+            <div style="text-align: center; font-size: 0.6rem; opacity: 0.2; letter-spacing: 0.3em; margin-top: 1rem;" class="desktop-hint">
+                WASD TO MOVE // P TO PAUSE // R TO RESTART
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        // --- Constants ---
+        const COLORS = {
+            CYAN: '#00f5ff',
+            RED: '#ff2d55',
+            YELLOW: '#ffd60a',
+            GREEN: '#30d158',
+            WHITE: '#ffffff',
+            GREY: '#444444',
+            DIM: '#222222'
+        };
+        const COLOR_KEYS = ['CYAN', 'RED', 'YELLOW', 'GREEN'];
+
+        // --- Audio Engine ---
+        class AudioEngine {
+            constructor() { this.ctx = null; }
+            init() { if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)(); }
+            playTone(freq, type, duration, volume = 0.1) {
+                this.init();
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                gain.gain.setValueAtTime(volume, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + duration);
+            }
+            move() { this.playTone(150, 'square', 0.05, 0.05); }
+            collect() { this.playTone(880, 'sine', 0.1, 0.1); setTimeout(() => this.playTone(1320, 'sine', 0.1, 0.1), 50); }
+            error() { this.playTone(100, 'sawtooth', 0.3, 0.1); }
+            win() { [440, 554, 659, 880].forEach((f, i) => setTimeout(() => this.playTone(f, 'sine', 0.2, 0.1), i * 100)); }
+            start() { this.playTone(440, 'square', 0.2, 0.1); }
+        }
+        const audio = new AudioEngine();
+
+        // --- Game State ---
+        let state = {
+            gameState: 'START',
+            level: 1,
+            score: 0,
+            highScore: 0,
+            lives: 3,
+            totalDots: 0,
+            lastLevel: 0,
+            gridSize: { width: 10, height: 10 },
+            playerPos: { x: 5, y: 5 },
+            collectibles: [],
+            sequence: [],
+            collectedIndex: 0,
+            obstacles: [],
+            timer: 100,
+            flashRed: false
+        };
+
+        let timerInterval = null;
+        let obstacleInterval = null;
+
+        // --- Persistence ---
+        function loadStats() {
+            state.highScore = parseInt(localStorage.getItem('dotRun_highScore')) || 0;
+            state.lastLevel = parseInt(localStorage.getItem('dotRun_lastLevel')) || 0;
+            state.totalDots = parseInt(localStorage.getItem('dotRun_totalDots')) || 0;
+            
+            if (state.lastLevel > 0) {
+                document.getElementById('welcome-back').innerText = `WELCOME BACK // LAST RUN: LVL ${state.lastLevel}`;
+            }
+            document.getElementById('hi-score-display').innerText = `HI:${state.highScore.toString().padStart(5, '0')}`;
+        }
+
+        function saveStats() {
+            localStorage.setItem('dotRun_highScore', state.highScore);
+            localStorage.setItem('dotRun_lastLevel', state.lastLevel);
+            localStorage.setItem('dotRun_totalDots', state.totalDots);
+        }
+
+        // --- Game Logic ---
+        function setupLevel(lvl) {
+            state.level = lvl;
+            const width = 10 + Math.floor(lvl / 2) * 2;
+            const height = 10 + Math.floor(lvl / 2) * 2;
+            state.gridSize = { width, height };
+            state.playerPos = { x: Math.floor(width / 2), y: Math.floor(height / 2) };
+            
+            const seqCount = 3 + Math.floor(lvl / 2);
+            state.sequence = [];
+            for (let i = 0; i < seqCount; i++) {
+                state.sequence.push(COLOR_KEYS[Math.floor(Math.random() * COLOR_KEYS.length)]);
+            }
+            state.collectedIndex = 0;
+
+            const usedPos = new Set();
+            usedPos.add(`${state.playerPos.x},${state.playerPos.y}`);
+
+            state.collectibles = [];
+            state.sequence.forEach((color, i) => {
+                let x, y;
+                do { x = Math.floor(Math.random() * width); y = Math.floor(Math.random() * height); } while (usedPos.has(`${x},${y}`));
+                usedPos.add(`${x},${y}`);
+                state.collectibles.push({ x, y, color, id: `real-${i}` });
+            });
+
+            if (lvl >= 8) {
+                const decoyCount = Math.floor(lvl / 3);
+                for (let i = 0; i < decoyCount; i++) {
+                    let x, y;
+                    do { x = Math.floor(Math.random() * width); y = Math.floor(Math.random() * height); } while (usedPos.has(`${x},${y}`));
+                    usedPos.add(`${x},${y}`);
+                    state.collectibles.push({ x, y, color: COLOR_KEYS[Math.floor(Math.random() * COLOR_KEYS.length)], id: `decoy-${i}` });
+                }
+            }
+
+            state.obstacles = [];
+            const obstacleCount = 5 + lvl * 2;
+            for (let i = 0; i < obstacleCount; i++) {
+                let x, y;
+                do { x = Math.floor(Math.random() * width); y = Math.floor(Math.random() * height); } while (usedPos.has(`${x},${y}`));
+                usedPos.add(`${x},${y}`);
+                const isMoving = lvl >= 5 && Math.random() > 0.7;
+                state.obstacles.push({ x, y, isMoving, direction: Math.random() > 0.5 ? 'H' : 'V', range: 2 + Math.floor(Math.random() * 3), startPos: { x, y } });
+            }
+
+            state.timer = 100;
+            showSequence();
+        }
+
+        function showSequence() {
+            state.gameState = 'SEQUENCE_FLASH';
+            const overlay = document.getElementById('sequence-overlay');
+            const display = document.getElementById('sequence-flash-display');
+            display.innerHTML = state.sequence.map((c, i) => 
+                `<span style="color: ${COLORS[c]}" class="dot-glow">◉</span>${i < state.sequence.length - 1 ? '<span style="font-size: 0.8rem; opacity: 0.2">→</span>' : ''}`
+            ).join('');
+            overlay.classList.remove('hidden');
+            
+            const flashTime = state.level >= 10 ? 1500 : 3000;
+            setTimeout(() => {
+                overlay.classList.add('hidden');
+                state.gameState = 'PLAYING';
+                startIntervals();
+                render();
+            }, flashTime);
+        }
+
+        function startIntervals() {
+            clearInterval(timerInterval);
+            clearInterval(obstacleInterval);
+
+            timerInterval = setInterval(() => {
+                if (state.gameState !== 'PLAYING') return;
+                state.timer -= (0.5 + state.level * 0.1);
+                if (state.timer <= 0) {
+                    handleDeath();
+                }
+                renderTimer();
+            }, 100);
+
+            obstacleInterval = setInterval(() => {
+                if (state.gameState !== 'PLAYING') return;
+                state.obstacles.forEach(obs => {
+                    if (!obs.isMoving) return;
+                    const range = obs.range || 2;
+                    const start = obs.startPos;
+                    if (obs.direction === 'H') {
+                        obs.x++;
+                        if (obs.x > start.x + range) obs.x = start.x - range;
+                    } else {
+                        obs.y++;
+                        if (obs.y > start.y + range) obs.y = start.y - range;
+                    }
+                    obs.x = (obs.x + state.gridSize.width) % state.gridSize.width;
+                    obs.y = (obs.y + state.gridSize.height) % state.gridSize.height;
+                    if (obs.x === state.playerPos.x && obs.y === state.playerPos.y) handleDeath();
+                });
+                render();
+            }, 500 - Math.min(state.level * 20, 400));
+        }
+
+        function handleDeath() {
+            audio.error();
+            state.flashRed = true;
+            document.body.style.backgroundColor = 'rgba(255, 0, 0, 0.2)';
+            setTimeout(() => {
+                state.flashRed = false;
+                document.body.style.backgroundColor = '';
+            }, 300);
+
+            state.lives--;
+            if (state.lives <= 0) {
+                state.gameState = 'GAME_OVER';
+                state.lastLevel = state.level;
+                if (state.score > state.highScore) state.highScore = state.score;
+                saveStats();
+                document.getElementById('game-over-screen').classList.remove('hidden');
+                document.getElementById('final-score').innerText = `SCORE: ${state.score}`;
+                clearInterval(timerInterval);
+                clearInterval(obstacleInterval);
+            } else {
+                setupLevel(state.level);
+            }
+            render();
+        }
+
+        function handleMove(dx, dy) {
+            if (state.gameState !== 'PLAYING') return;
+            const nextX = (state.playerPos.x + dx + state.gridSize.width) % state.gridSize.width;
+            const nextY = (state.playerPos.y + dy + state.gridSize.height) % state.gridSize.height;
+
+            if (state.obstacles.some(o => o.x === nextX && o.y === nextY)) {
+                audio.error();
+                return;
+            }
+
+            audio.move();
+            state.playerPos = { x: nextX, y: nextY };
+
+            const foundIdx = state.collectibles.findIndex(c => c.x === nextX && c.y === nextY);
+            if (foundIdx !== -1) {
+                const item = state.collectibles[foundIdx];
+                if (item.color === state.sequence[state.collectedIndex]) {
+                    audio.collect();
+                    state.collectedIndex++;
+                    state.collectibles.splice(foundIdx, 1);
+                    state.score += 100 * state.level;
+                    state.totalDots++;
+                    if (state.collectedIndex === state.sequence.length) {
+                        audio.win();
+                        state.gameState = 'LEVEL_COMPLETE';
+                        const grid = document.getElementById('grid-container');
+                        grid.classList.add('wave-animation');
+                        setTimeout(() => {
+                            grid.classList.remove('wave-animation');
+                            setupLevel(state.level + 1);
+                        }, 1000);
+                    }
+                } else {
+                    handleDeath();
+                }
+            }
+            render();
+        }
+
+        function togglePause() {
+            if (state.gameState === 'PLAYING') {
+                state.gameState = 'PAUSED';
+                document.getElementById('pause-overlay').classList.remove('hidden');
+            } else if (state.gameState === 'PAUSED') {
+                state.gameState = 'PLAYING';
+                document.getElementById('pause-overlay').classList.add('hidden');
+            }
+        }
+
+        function startGame() {
+            audio.start();
+            state.level = 1;
+            state.score = 0;
+            state.lives = 3;
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-over-screen').classList.add('hidden');
+            setupLevel(1);
+            render();
+        }
+
+        // --- Rendering ---
+        function render() {
+            const grid = document.getElementById('grid-container');
+            grid.style.gridTemplateColumns = `repeat(${state.gridSize.width}, 24px)`;
+            
+            // Clear but keep overlays
+            const overlays = grid.querySelectorAll('.overlay-screen');
+            grid.innerHTML = '';
+            overlays.forEach(o => grid.appendChild(o));
+
+            for (let y = 0; y < state.gridSize.height; y++) {
+                for (let x = 0; x < state.gridSize.width; x++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    
+                    const isPlayer = state.playerPos.x === x && state.playerPos.y === y;
+                    const collectible = state.collectibles.find(c => c.x === x && c.y === y);
+                    const obstacle = state.obstacles.find(o => o.x === x && o.y === y);
+
+                    if (isPlayer) {
+                        cell.innerText = '●';
+                        cell.style.color = COLORS.WHITE;
+                        cell.classList.add('player-glow');
+                    } else if (collectible) {
+                        cell.innerText = '◉';
+                        cell.style.color = COLORS[collectible.color];
+                        cell.classList.add('dot-glow', 'animate-pulse-fast');
+                    } else if (obstacle) {
+                        cell.innerText = '▪';
+                        cell.style.color = COLORS.GREY;
+                    } else {
+                        cell.innerText = '·';
+                        cell.style.color = COLORS.DIM;
+                    }
+                    grid.appendChild(cell);
+                }
+            }
+
+            document.getElementById('level-display').innerText = `LVL ${state.level.toString().padStart(2, '0')}`;
+            document.getElementById('score-display').innerText = state.score.toString().padStart(5, '0');
+            document.getElementById('lives-display').innerHTML = [...Array(3)].map((_, i) => 
+                `<span style="color: ${i < state.lives ? COLORS.WHITE : COLORS.DIM}">${i < state.lives ? '●' : '○'}</span>`
+            ).join('');
+
+            const footerSeq = document.getElementById('sequence-footer-display');
+            footerSeq.innerHTML = state.sequence.map((c, i) => 
+                `<span style="color: ${i < state.collectedIndex ? COLORS.DIM : COLORS[c]}; opacity: ${i < state.collectedIndex ? 0.3 : 1}" class="${i === state.collectedIndex ? 'animate-pulse-fast' : ''}">${i < state.collectedIndex ? '●' : '◉'}</span>`
+            ).join('');
+
+            renderTimer();
+        }
+
+        function renderTimer() {
+            const timerEl = document.getElementById('timer-display');
+            timerEl.innerHTML = [...Array(10)].map((_, i) => 
+                `<div class="timer-dot ${i < Math.ceil(state.timer / 10) ? '' : 'dim'}"></div>`
+            ).join('');
+        }
+
+        // --- Event Listeners ---
+        window.addEventListener('keydown', (e) => {
+            if (state.gameState === 'START' && e.key === 'Enter') startGame();
+            if (state.gameState === 'GAME_OVER' && e.key === 'r') startGame();
+            if (state.gameState === 'PLAYING') {
+                switch (e.key) {
+                    case 'ArrowUp': case 'w': handleMove(0, -1); break;
+                    case 'ArrowDown': case 's': handleMove(0, 1); break;
+                    case 'ArrowLeft': case 'a': handleMove(-1, 0); break;
+                    case 'ArrowRight': case 'd': handleMove(1, 0); break;
+                    case 'p': togglePause(); break;
+                    case 'r': setupLevel(state.level); break;
+                }
+            } else if (state.gameState === 'PAUSED' && e.key === 'p') {
+                togglePause();
+            }
+        });
+
+        // Init
+        loadStats();
+    </script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "name": "DOT://RUN",
+  "description": "A pixel-dot-matrix arcade game inspired by Nothing's design language. Navigate the grid, remember the sequence, and survive the maze.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

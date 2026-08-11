@@ -1,0 +1,14 @@
+{
+  "name": "dot-run",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port=3000 --host=0.0.0.0",
+    "build": "echo 'No build step needed'",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "vite": "^6.2.0"
+  }
+}
